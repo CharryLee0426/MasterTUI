@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.Python
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.config/mastertui/env
+.config/mastertui/env.*
+mastertui/env
+mastertui/env.*

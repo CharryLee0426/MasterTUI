@@ -1,0 +1,15 @@
+[project]
+name = "mastertui"
+version = "0.1.0"
+description = "A terminal system monitor with an agent chat panel."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+mastertui = "mastertui.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
