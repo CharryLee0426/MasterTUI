@@ -10,6 +10,17 @@ from .agent import Agent
 from .monitor import Snapshot, SystemMonitor
 
 
+QUICK_ACTIONS = [
+    ("/help", "show quick actions"),
+    ("/clear", "clear chat history"),
+    ("/refresh", "refresh the system snapshot"),
+    ("/exit", "exit mastertui"),
+    ("/quit", "exit mastertui"),
+    ("/q", "exit mastertui"),
+    ("/?", "show quick actions"),
+]
+
+
 @dataclass
 class ChatMessage:
     role: str
@@ -33,7 +44,7 @@ class App:
         self.process_scroll = 0
         self.chat_scroll = 0
         self.messages: deque[ChatMessage] = deque(maxlen=40)
-        self.messages.append(ChatMessage("agent", "Ask about CPU, memory, battery, network, GPU, or top processes."))
+        self.messages.append(ChatMessage("agent", "Ask about CPU, memory, battery, network, GPU, or top processes. Type /help for quick actions."))
         self.agent_busy = False
         self.agent_lock = threading.Lock()
 
@@ -69,6 +80,8 @@ class App:
         if key in (ord("q"), 27):
             return False
         if key == 9:
+            if self.focus == "input" and self._accept_quick_action_suggestion():
+                return True
             self.focus = "processes" if self.focus == "input" else "input"
             return True
         if key in (curses.KEY_PPAGE,):
@@ -96,7 +109,7 @@ class App:
             self.chat_scroll = max(0, self.chat_scroll - 1)
             return True
         if key in (curses.KEY_ENTER, 10, 13):
-            self._send_prompt()
+            return self._send_prompt()
         elif key in (curses.KEY_BACKSPACE, 127, 8):
             self.input_text = self.input_text[:-1]
         elif key == 21:
@@ -105,11 +118,15 @@ class App:
             self.input_text += chr(key)
         return True
 
-    def _send_prompt(self) -> None:
+    def _send_prompt(self) -> bool:
         prompt = self.input_text.strip()
-        if not prompt or self.agent_busy or self.snapshot is None:
-            return
+        if not prompt:
+            return True
         self.input_text = ""
+        if prompt.startswith("/"):
+            return self._handle_quick_action(prompt)
+        if self.agent_busy or self.snapshot is None:
+            return True
         snapshot = self.snapshot
         self.messages.append(ChatMessage("user", prompt))
         self.messages.append(ChatMessage("agent", "Thinking..."))
@@ -129,6 +146,41 @@ class App:
                 self.agent_busy = False
 
         threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _handle_quick_action(self, prompt: str) -> bool:
+        command, _, _ = prompt.partition(" ")
+        command = command.lower()
+        if command in {"/exit", "/quit", "/q"}:
+            return False
+        if command in {"/help", "/?"}:
+            self.messages.append(ChatMessage("user", prompt))
+            self.messages.append(ChatMessage("agent", _quick_action_help()))
+            self.chat_scroll = 0
+            return True
+        if command == "/clear":
+            self.messages.clear()
+            self.messages.append(ChatMessage("agent", "Chat cleared. Type /help for quick actions."))
+            self.chat_scroll = 0
+            return True
+        if command == "/refresh":
+            self.snapshot = self.monitor.snapshot()
+            self.last_refresh = time.time()
+            self.messages.append(ChatMessage("user", prompt))
+            self.messages.append(ChatMessage("agent", "Snapshot refreshed."))
+            self.chat_scroll = 0
+            return True
+        self.messages.append(ChatMessage("user", prompt))
+        self.messages.append(ChatMessage("agent", f"Unknown quick action: {command}. Type /help for available actions."))
+        self.chat_scroll = 0
+        return True
+
+    def _accept_quick_action_suggestion(self) -> bool:
+        suggestions = _quick_action_suggestions(self.input_text)
+        if not suggestions:
+            return False
+        self.input_text = suggestions[0][0]
+        return True
 
     def _draw(self) -> None:
         self.stdscr.erase()
@@ -155,7 +207,7 @@ class App:
         status = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(snapshot.timestamp))
         self._addstr(y, 0, title.ljust(width), curses.color_pair(6) | curses.A_BOLD)
         self._addstr(y, max(0, width - len(status) - 1), status, curses.color_pair(6))
-        help_text = " q quit | Tab focus | Enter ask | Up/Down chat | PgUp/PgDn chat | Ctrl+U clear "
+        help_text = " q quit | /help actions | Tab focus | Enter ask | Up/Down chat | PgUp/PgDn chat | Ctrl+U clear "
         self._addstr(y + 1, 0, help_text[: width - 1], curses.color_pair(1))
 
     def _draw_metrics(self, y: int, width: int, snapshot: Snapshot) -> None:
@@ -212,6 +264,7 @@ class App:
             position = "latest" if self.chat_scroll == 0 else f"-{self.chat_scroll} lines"
             hint = f" chat {position} "
             self._addstr(y + 1, max(0, width - len(hint) - 1), hint, curses.color_pair(1))
+        self._draw_quick_action_suggestions(y + height - 2, width)
         input_y = y + height - 1
         prompt = "ask> "
         available = max(0, width - len(prompt) - 1)
@@ -219,6 +272,15 @@ class App:
         self._addstr(input_y, 0, (prompt + shown).ljust(width - 1), curses.A_REVERSE if self.focus == "input" else 0)
         if self.focus == "input":
             self.stdscr.move(input_y, min(width - 2, len(prompt) + len(shown)))
+
+    def _draw_quick_action_suggestions(self, y: int, width: int) -> None:
+        suggestions = _quick_action_suggestions(self.input_text)
+        if not suggestions:
+            self._addstr(y, 0, " ".ljust(width - 1))
+            return
+        parts = [f"{command} {description}" for command, description in suggestions]
+        text = " actions: " + "  |  ".join(parts) + "  (Tab to accept)"
+        self._addstr(y, 0, text.ljust(width - 1), curses.color_pair(1))
 
     def _bar(self, y: int, x: int, width: int, percent: float) -> None:
         width = max(4, width)
@@ -281,6 +343,28 @@ def _gpu_text(snapshot: Snapshot) -> str:
     if snapshot.gpu.utilization_percent is None:
         return f"{snapshot.gpu.label} N/A"
     return f"{snapshot.gpu.utilization_percent:.0f}% {snapshot.gpu.label}"
+
+
+def _quick_action_help() -> str:
+    return "\n".join(
+        [
+            "Quick actions:",
+            "/help or /? - show this help.",
+            "/clear - clear chat history.",
+            "/refresh - refresh the system snapshot now.",
+            "/exit, /quit, or /q - exit mastertui.",
+        ]
+    )
+
+
+def _quick_action_suggestions(text: str) -> list[tuple[str, str]]:
+    parts = text.strip().split(maxsplit=1)
+    if not parts:
+        return []
+    command = parts[0].lower()
+    if not command.startswith("/"):
+        return []
+    return [(name, description) for name, description in QUICK_ACTIONS if name.startswith(command)][:4]
 
 
 def _rate(value: float) -> str:

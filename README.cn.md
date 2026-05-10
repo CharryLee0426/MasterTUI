@@ -11,6 +11,7 @@ English documentation: [README.md](README.md)
 - 实时终端面板：CPU、内存、磁盘、电池、网络、GPU、进程列表。
 - TUI 底部提供 Agent 输入框。
 - Agent 回复会使用当前监控数据作为上下文。
+- Agent 输入框支持斜杠快捷操作，可查看帮助、清空聊天、刷新快照和退出，并在输入时显示前缀建议。
 - 支持滚动查看较长的 Agent 回复。
 - OpenAI API Key 启动引导：输入、验证、本地保存。
 - 支持离线本地 Advisor 模式，方便开发和测试。
@@ -116,6 +117,17 @@ export MASTERTUI_AGENT=local
 - `Home`：跳转到更早的聊天历史。
 - `End`：回到最新聊天消息。
 
+## Agent 快捷操作
+
+在 Agent 输入框输入以下命令并按 `Enter`：
+
+- `/help` 或 `/?`：显示可用快捷操作。
+- `/clear`：清空聊天历史。
+- `/refresh`：立即刷新系统快照。
+- `/exit`、`/quit` 或 `/q`：退出。
+
+当输入内容以 `/` 开头时，匹配的快捷操作会显示在输入框上方。按 `Tab` 可接受第一个建议。
+
 ## 平台说明
 
 GPU 指标是尽力而为的：
@@ -140,4 +152,3 @@ python3 -m compileall -f mastertui
 ```bash
 env -u OPENAI_API_KEY python3 -m mastertui --agent local
 ```
-

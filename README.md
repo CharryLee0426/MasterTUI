@@ -13,6 +13,8 @@ Chinese documentation: [README.cn.md](README.cn.md)
   processes.
 - Agent input field at the bottom of the TUI.
 - Agent responses use the current monitoring snapshot as context.
+- Slash quick actions in the agent input for help, clearing chat, refresh, and
+  exit, with prefix suggestions while typing.
 - Scrollable chat history for long agent responses.
 - OpenAI API key setup flow with verification and local persistence.
 - Offline local advisor mode for development and testing.
@@ -118,6 +120,18 @@ export MASTERTUI_AGENT=local
 - `Home`: jump to older chat history.
 - `End`: jump back to the latest chat message.
 
+## Agent Quick Actions
+
+Type these in the agent input and press `Enter`:
+
+- `/help` or `/?`: show available quick actions.
+- `/clear`: clear chat history.
+- `/refresh`: refresh the system snapshot immediately.
+- `/exit`, `/quit`, or `/q`: quit.
+
+When the input starts with `/`, matching quick actions appear above the input.
+Press `Tab` to accept the first suggestion.
+
 ## Platform Notes
 
 GPU metrics are best-effort:
@@ -143,4 +157,3 @@ Run local mode without an API key:
 ```bash
 env -u OPENAI_API_KEY python3 -m mastertui --agent local
 ```
-
