@@ -16,6 +16,7 @@ Chinese documentation: [README.cn.md](README.cn.md)
 - Slash quick actions in the agent input for help, clearing chat, refresh, and
   exit, with prefix suggestions while typing.
 - Scrollable chat history for long agent responses.
+- Web search in OpenAI agent mode for current information.
 - OpenAI API key setup flow with verification and local persistence.
 - Offline local advisor mode for development and testing.
 - Terminal command through the `mastertui` package script or `./bin/mastertui`.
@@ -78,6 +79,23 @@ Optional model override:
 
 ```bash
 export OPENAI_MODEL=gpt-4.1-mini
+```
+
+OpenAI mode enables the Responses API web search tool by default, so the agent
+can look up current docs, release notes, news, or other recently changed
+information when relevant. Responses stay text-focused and do not append source
+URL lists unless you explicitly ask for links. To disable web search and keep
+responses limited to the monitoring snapshot and model knowledge:
+
+```bash
+export MASTERTUI_WEB_SEARCH=0
+```
+
+If you need to use the earlier preview tool name for your OpenAI account or
+model, set:
+
+```bash
+export OPENAI_WEB_SEARCH_TOOL=web_search_preview
 ```
 
 ## Offline Mode

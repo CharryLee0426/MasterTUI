@@ -87,6 +87,7 @@ class OpenAIAgent:
         if not api_key:
             raise RuntimeError("OPENAI_API_KEY is not set")
         model = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini")
+        web_search_enabled = _web_search_enabled()
         payload = {
             "model": model,
             "input": [
@@ -95,7 +96,11 @@ class OpenAIAgent:
                     "content": (
                         "You are a concise desktop performance assistant. "
                         "Use the monitoring snapshot to identify likely bottlenecks, "
-                        "name the relevant processes, and suggest practical next steps."
+                        "name the relevant processes, and suggest practical next steps. "
+                        "When the user asks for current information, recent software "
+                        "issues, documentation, release notes, prices, news, or anything "
+                        "that may have changed recently, use web search. Do not include "
+                        "source links, URLs, or a sources section unless the user asks for them."
                     ),
                 },
                 {
@@ -104,6 +109,9 @@ class OpenAIAgent:
                 },
             ],
         }
+        if web_search_enabled:
+            payload["tools"] = [{"type": os.environ.get("OPENAI_WEB_SEARCH_TOOL", "web_search")}]
+            payload["tool_choice"] = "auto"
         request = urllib.request.Request(
             "https://api.openai.com/v1/responses",
             data=json.dumps(payload).encode("utf-8"),
@@ -118,9 +126,24 @@ class OpenAIAgent:
                 data = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
+            if web_search_enabled and _looks_like_web_search_error(exc.code, body):
+                return self._answer_without_web_search(prompt, snapshot, body)
             raise RuntimeError(f"API returned HTTP {exc.code}: {body[:300]}") from exc
         text = _extract_response_text(data)
         return text or "The agent returned an empty response."
+
+    def _answer_without_web_search(self, prompt: str, snapshot: Snapshot, web_error: str) -> str:
+        previous = os.environ.get("MASTERTUI_WEB_SEARCH")
+        os.environ["MASTERTUI_WEB_SEARCH"] = "0"
+        try:
+            answer = self.answer(prompt, snapshot)
+        finally:
+            if previous is None:
+                os.environ.pop("MASTERTUI_WEB_SEARCH", None)
+            else:
+                os.environ["MASTERTUI_WEB_SEARCH"] = previous
+        detail = _compact_error(web_error)
+        return f"{answer}\n\nWeb search was unavailable for this request: {detail}"
 
 
 def snapshot_to_text(snapshot: Snapshot) -> str:
@@ -154,6 +177,29 @@ def _extract_response_text(data: dict) -> str:
             if content.get("type") in {"output_text", "text"} and isinstance(content.get("text"), str):
                 chunks.append(content["text"])
     return "\n".join(chunks).strip()
+
+
+def _web_search_enabled() -> bool:
+    value = os.environ.get("MASTERTUI_WEB_SEARCH", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def _looks_like_web_search_error(status: int, body: str) -> bool:
+    lowered = body.lower()
+    return status == 400 and "web_search" in lowered
+
+
+def _compact_error(body: str) -> str:
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        return body[:240]
+    error = data.get("error", data)
+    if isinstance(error, dict):
+        message = error.get("message")
+        if isinstance(message, str):
+            return message[:240]
+    return body[:240]
 
 
 def _human_bytes(value: float) -> str:

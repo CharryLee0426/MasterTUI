@@ -27,6 +27,12 @@ class ChatMessage:
     text: str
 
 
+@dataclass
+class WrappedChatLine:
+    role: str
+    text: str
+
+
 def run_tui(refresh_interval: float = 2.0, agent_mode: str = "openai") -> None:
     curses.wrapper(lambda stdscr: App(stdscr, refresh_interval, agent_mode).run())
 
@@ -258,8 +264,8 @@ class App:
         start = max(0, end - message_height)
         visible = wrapped[start:end]
         for idx, line in enumerate(visible):
-            color = curses.color_pair(2) if line.startswith("Agent:") else curses.color_pair(5)
-            self._addstr(message_top + idx, 0, line[: width - 1], color)
+            color = curses.color_pair(2) if line.role == "agent" else curses.color_pair(5)
+            self._addstr(message_top + idx, 0, line.text[: width - 1], color)
         if max_scroll:
             position = "latest" if self.chat_scroll == 0 else f"-{self.chat_scroll} lines"
             hint = f" chat {position} "
@@ -322,13 +328,13 @@ class App:
         message_height = max(1, chat_h - 2)
         return max(0, len(self._wrapped_messages(width)) - message_height)
 
-    def _wrapped_messages(self, width: int) -> list[str]:
-        wrapped: list[str] = []
+    def _wrapped_messages(self, width: int) -> list[WrappedChatLine]:
+        wrapped: list[WrappedChatLine] = []
         with self.agent_lock:
             for message in self.messages:
                 prefix = "You: " if message.role == "user" else "Agent: "
                 for line in message.text.splitlines() or [""]:
-                    wrapped.extend(_wrap(prefix + line, width - 1))
+                    wrapped.extend(WrappedChatLine(message.role, text) for text in _wrap(prefix + line, width - 1))
                     prefix = " " * len(prefix)
         return wrapped
 

@@ -13,6 +13,7 @@ English documentation: [README.md](README.md)
 - Agent 回复会使用当前监控数据作为上下文。
 - Agent 输入框支持斜杠快捷操作，可查看帮助、清空聊天、刷新快照和退出，并在输入时显示前缀建议。
 - 支持滚动查看较长的 Agent 回复。
+- OpenAI Agent 模式支持网页搜索，可查询当前信息。
 - OpenAI API Key 启动引导：输入、验证、本地保存。
 - 支持离线本地 Advisor 模式，方便开发和测试。
 - 支持通过 `mastertui` 命令或 `./bin/mastertui` 从终端启动。
@@ -74,6 +75,20 @@ mastertui
 
 ```bash
 export OPENAI_MODEL=gpt-4.1-mini
+```
+
+OpenAI 模式默认启用 Responses API 的网页搜索工具，因此 Agent 可以在需要时查询当前文档、
+发布说明、新闻或其他近期可能变化的信息。默认回复会聚焦文本内容，不会追加来源 URL 列表，
+除非你明确要求链接。如果希望禁用网页搜索，让回复只基于监控快照和模型知识：
+
+```bash
+export MASTERTUI_WEB_SEARCH=0
+```
+
+如果你的 OpenAI 账号或模型需要使用较早的 preview 工具名，可以设置：
+
+```bash
+export OPENAI_WEB_SEARCH_TOOL=web_search_preview
 ```
 
 ## 离线模式
